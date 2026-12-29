@@ -4,7 +4,7 @@ HTTP API untuk mengambil data penerbangan hasil scrape spreadsheet Google Sheets
 
 - **Base URL**: `http://localhost:3000` (port mengikuti env `PORT`, default `3000`)
 - **Format**: semua respons `application/json; charset=utf-8`
-- **CORS**: `Access-Control-Allow-Origin: *` di semua respons; preflight `OPTIONS` dijawab `204` dengan `Access-Control-Allow-Methods: GET, POST, OPTIONS` dan `Access-Control-Allow-Headers: Content-Type`
+- **CORS**: `Access-Control-Allow-Origin: *` di semua respons; preflight `OPTIONS` dijawab `204` dengan `Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS` dan `Access-Control-Allow-Headers: Content-Type, Authorization, X-API-Key`
 - **Autentikasi**: semua endpoint `/api/*` wajib header `Authorization: Bearer <API_KEY>` atau `X-API-Key: <API_KEY>`. `/health` tetap publik. Server menolak start jika `API_KEY` kosong. Tanpa/tidak cocok → `401`.
 
 ## Menjalankan
@@ -37,7 +37,7 @@ Cek server hidup.
 
 ### `GET /api/flights`
 
-Mengembalikan data hasil scrape terakhir dari SQLite. Tidak ada parameter query; filter per tanggal dilakukan di sisi klien lewat key `flightsByDate`.
+Mengembalikan semua penerbangan dari SQLite (hasil scrape dan input manual). Tidak ada parameter query; filter per tanggal dilakukan di sisi klien lewat key `flightsByDate`. Setiap item punya `id` dan `origin` (`"scrape"` atau `"manual"`).
 
 **Respons `200`**
 
@@ -49,13 +49,15 @@ Mengembalikan data hasil scrape terakhir dari SQLite. Tidak ada parameter query;
   "flightsByDate": {
     "2026-12-26": [
       {
+        "id": 1,
         "date": "2026-12-26",
         "registration": "124",
         "pic": "19",
         "sicPob": "",
         "route": "ADI - 00 SOUTH - ADI",
         "remark": "Normal Flight",
-        "submittedAt": "12/25/2026 7:41:56"
+        "submittedAt": "12/25/2026 7:41:56",
+        "origin": "scrape"
       }
     ]
   }
@@ -68,21 +70,69 @@ Mengembalikan data hasil scrape terakhir dari SQLite. Tidak ada parameter query;
 { "error": "API key tidak valid. Kirim header Authorization: Bearer <API_KEY> atau X-API-Key." }
 ```
 
-**Respons `404`** — database belum berisi data (belum pernah scrape):
+**Respons `404`** — database belum berisi data:
 
 ```json
 { "error": "Belum ada data. Panggil POST /api/scrape terlebih dahulu." }
 ```
 
-**Respons `500`** — error lain (mis. file JSON rusak):
+**Respons `500`** — error lain:
 
 ```json
 { "error": "<pesan error>" }
 ```
 
+### `POST /api/flights`
+
+Menambah penerbangan manual. `submittedAt` opsional.
+
+```json
+{
+  "date": "2026-12-28",
+  "registration": "252",
+  "pic": "18",
+  "sicPob": "POB",
+  "route": "ADI - DEPOK - ADI",
+  "remark": "Normal Flight"
+}
+```
+
+**Respons `201`** — objek `Flight` yang baru dibuat (dengan `id` dan `origin: "manual"`).
+
+**Respons `400`** — validasi gagal:
+
+- `Tanggal wajib diisi dengan format YYYY-MM-DD` (tanggal harus valid, mis. `2026-02-30` ditolak)
+- `Field <nama> harus berupa string`
+- `Isi minimal registrasi atau rute`
+- `Body bukan JSON yang valid` / `Body terlalu besar` / `Body harus berupa objek JSON`
+
+### `PUT /api/flights/:id`
+
+Mengganti data penerbangan. Body sama dengan `POST /api/flights`. Baris yang pernah diedit ditandai `origin: "manual"` sehingga tidak ikut terhapus saat scrape berikutnya.
+
+**Respons `200`** — objek `Flight` setelah diubah.
+
+**Respons `400`** — ID bukan angka atau validasi gagal. **Respons `404`** — ID tidak ditemukan:
+
+```json
+{ "error": "Penerbangan tidak ditemukan" }
+```
+
+### `DELETE /api/flights/:id`
+
+Menghapus penerbangan.
+
+**Respons `200`**
+
+```json
+{ "ok": true }
+```
+
+**Respons `400`** — ID bukan angka. **Respons `404`** — ID tidak ditemukan.
+
 ### `POST /api/scrape`
 
-Menjalankan scrape ulang dari spreadsheet, menimpa data di SQLite, lalu mengembalikan hasilnya. Tidak butuh body request.
+Menjalankan scrape ulang dari spreadsheet, menimpa baris ber-origin `scrape` di SQLite (baris `manual` dipertahankan), lalu mengembalikan hasilnya. Tidak butuh body request.
 
 Jika scrape sedang berjalan, request lain akan menunggu scrape yang sama (tidak ada scrape paralel) dan menerima hasil yang sama.
 
@@ -122,6 +172,7 @@ Pesan error lain yang mungkin:
 
 | Field | Tipe | Sumber kolom spreadsheet | Keterangan |
 | --- | --- | --- | --- |
+| `id` | number | | ID baris di SQLite |
 | `date` | string | `Tanggal Penerbangan` | `YYYY-MM-DD`. Format input yang dikenali: `dd-MMM-yy` (mis. `26-Dec-26`), `dd/MM/yyyy`, `dd-MM-yyyy`, `YYYY-MM-DD`; format lain dikembalikan apa adanya |
 | `registration` | string | `Registrasi` | |
 | `pic` | string | `PIC` | |
@@ -129,6 +180,7 @@ Pesan error lain yang mungkin:
 | `route` | string | `Rute Penerbangan` | |
 | `remark` | string | `Remark` | |
 | `submittedAt` | string (opsional) | `Timestamp` | Dihilangkan jika sel kosong |
+| `origin` | string | | `"scrape"` atau `"manual"`. Baris `manual` tidak dihapus oleh scrape |
 
 Semua nilai berupa string dan di-trim di tepi. Baris dilewati jika `date` kosong atau `registration` dan `route` keduanya kosong. Nama kolom dicocokkan case-insensitive; jika ada kolom duplikat, yang dipakai adalah yang pertama.
 
@@ -143,9 +195,20 @@ Invoke-RestMethod http://localhost:3000/api/flights -Headers @{ Authorization = 
 
 # Scrape ulang
 Invoke-RestMethod -Method Post http://localhost:3000/api/scrape -Headers @{ Authorization = 'Bearer <API_KEY>' }
+
+# Tambah penerbangan manual
+$body = @{ date = '2026-12-28'; registration = '252'; pic = '18'; sicPob = 'POB'; route = 'ADI - DEPOK - ADI'; remark = 'Normal Flight' } | ConvertTo-Json
+Invoke-RestMethod -Method Post http://localhost:3000/api/flights -Headers @{ Authorization = 'Bearer <API_KEY>' } -ContentType 'application/json' -Body $body
+
+# Ubah dan hapus
+Invoke-RestMethod -Method Put http://localhost:3000/api/flights/1 -Headers @{ Authorization = 'Bearer <API_KEY>' } -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Method Delete http://localhost:3000/api/flights/1 -Headers @{ Authorization = 'Bearer <API_KEY>' }
 ```
 
 ```bash
 curl -H "Authorization: Bearer <API_KEY>" http://localhost:3000/api/flights
 curl -X POST -H "Authorization: Bearer <API_KEY>" http://localhost:3000/api/scrape
+curl -X POST -H "Authorization: Bearer <API_KEY>" -H "Content-Type: application/json" -d '{"date":"2026-12-28","registration":"252","route":"ADI - DEPOK - ADI"}' http://localhost:3000/api/flights
+curl -X PUT -H "Authorization: Bearer <API_KEY>" -H "Content-Type: application/json" -d '{"date":"2026-12-28","registration":"252","route":"ADI - DEPOK - ADI"}' http://localhost:3000/api/flights/1
+curl -X DELETE -H "Authorization: Bearer <API_KEY>" http://localhost:3000/api/flights/1
 ```

@@ -41,6 +41,14 @@ test('parseFlights mengabaikan kolom tanggal duplikat dan baris kosong', () => {
   assert.equal(grouped['2026-12-27'][0].registration, '130');
 });
 
+test('parseFlights menolak header yang berisi error spreadsheet', () => {
+  const csv = [
+    '"#VALUE!","","","","","","","","","Tanggal Penerbangan","","","","","","","","","","","","","","","","",""',
+    '""," ","","","","","","","","","","","","","","","","","","","","","","","","",""'
+  ].join('\n');
+  assert.throws(() => parseFlights(csv), /Spreadsheet mengembalikan error #VALUE!/);
+});
+
 test('parseCsv menangani koma dan kutip di dalam sel', () => {
   const rows = parseCsv('a,b\n"1,5","say ""hi"""');
   assert.deepEqual(rows, [['a', 'b'], ['1,5', 'say "hi"']]);

@@ -89,8 +89,18 @@ export function toCsvUrl(input) {
   return `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`;
 }
 
+const SPREADSHEET_ERROR = /^#(VALUE!|REF!|N\/A|NAME\?|DIV\/0!|NUM!|NULL!|ERROR!)$/i;
+
 export function parseFlights(csvText) {
   const rows = parseCsv(csvText);
+  if (rows.length === 0) return [];
+
+  // A broken IMPORTRANGE/QUERY leaves #VALUE!/#REF! in the header row; treat it
+  // as a failed scrape instead of returning [] and wiping the stored flights.
+  const errorCell = rows[0].find((cell) => SPREADSHEET_ERROR.test(cell.trim()));
+  if (errorCell) {
+    throw new Error(`Spreadsheet mengembalikan error ${errorCell.trim()}. Periksa formula dan akses sheet.`);
+  }
   if (rows.length < 2) return [];
 
   const headers = rows[0].map((header) => header.trim().toLowerCase());
