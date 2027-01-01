@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getRetentionCutoffDate, normalizeFlightHour, normalizeServiceLog } from '../src/db.js';
 import { groupByDate, parseCsv, parseDate, parseFlights, toCsvUrl } from '../src/scraper.js';
 
 test('parseDate mengubah format dd-MMM-yy menjadi ISO', () => {
@@ -52,4 +53,39 @@ test('parseFlights menolak header yang berisi error spreadsheet', () => {
 test('parseCsv menangani koma dan kutip di dalam sel', () => {
   const rows = parseCsv('a,b\n"1,5","say ""hi"""');
   assert.deepEqual(rows, [['a', 'b'], ['1,5', 'say "hi"']]);
+});
+
+test('getRetentionCutoffDate menghitung batas 30 hari dengan benar', () => {
+  const now = new Date('2027-01-31T12:00:00Z');
+  assert.equal(getRetentionCutoffDate(30, now), '2027-01-01');
+});
+
+test('normalizeFlightHour memvalidasi input jam terbang', () => {
+  const ok = normalizeFlightHour({
+    date: '2027-01-01',
+    registration: 'PK-124',
+    pic: 'Capt. Budi',
+    durationHours: 1.5
+  });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.entry.durationHours, 1.5);
+
+  const bad = normalizeFlightHour({ date: '2027-01-01', registration: 'PK-124', pic: 'Budi', durationHours: 0 });
+  assert.ok(bad.error);
+});
+
+test('normalizeServiceLog memvalidasi input service pesawat', () => {
+  const ok = normalizeServiceLog({
+    date: '2027-01-01',
+    registration: 'PK-124',
+    serviceType: '50H Inspection',
+    aircraftHours: 120.5,
+    nextDueHours: 170.5,
+    status: 'selesai'
+  });
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.entry.nextDueHours, 170.5);
+
+  const bad = normalizeServiceLog({ date: '2027-01-01', registration: 'PK-124', serviceType: '50H', status: 'invalid' });
+  assert.ok(bad.error);
 });

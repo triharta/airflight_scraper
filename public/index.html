@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirFlight Operations Logbook</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --accent: #0369a1;
+      --accent-hover: #075985;
+      --accent-soft: #e0f2fe;
+      --danger: #b91c1c;
+      --danger-soft: #fee2e2;
+      --warn: #b45309;
+      --warn-soft: #fef3c7;
+      --ok: #15803d;
+      --ok-soft: #dcfce7;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 60px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+    .nav {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .nav button {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 18px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      cursor: pointer;
+      border-radius: 0;
+    }
+    .nav button:hover { color: var(--ink); }
+    .nav button[aria-current="page"] {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .user-area {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    .auth-gate {
+      max-width: 420px;
+      margin: 64px auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+    }
+    .auth-gate h1 {
+      font-size: 1.35rem;
+      margin-bottom: 6px;
+    }
+    .auth-gate p {
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+      margin-bottom: 20px;
+    }
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 18px 0;
+      color: var(--ink-muted);
+      font-size: 0.8rem;
+    }
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .page-head h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .page-head p {
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button {
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    button:hover:not(:disabled) { background: #f1f5f9; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    button.danger {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: var(--surface);
+    }
+    button.danger:hover:not(:disabled) { background: var(--danger-soft); }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    input, select, textarea {
+      font-family: inherit;
+      font-size: 0.9rem;
+      padding: 8px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .toolbar input[type="search"] {
+      flex: 1;
+      min-width: 220px;
+    }
+    .summary-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      padding: 12px 0;
+      margin-bottom: 16px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+    .summary-strip strong { color: var(--ink); }
+    .alert {
+      padding: 11px 14px;
+      border-radius: var(--radius);
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+      display: none;
+      border: 1px solid transparent;
+    }
+    .alert.show { display: block; }
+    .alert.error { background: var(--danger-soft); border-color: #fca5a5; color: var(--danger); }
+    .alert.info { background: var(--accent-soft); border-color: #bae6fd; color: var(--accent-hover); }
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: #f8fafc;
+      color: var(--ink-muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f8fafc; }
+    .row-actions { display: flex; gap: 6px; white-space: nowrap; }
+    .row-actions button { padding: 4px 9px; font-size: 0.8rem; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .tag.scrape { background: var(--ok-soft); color: var(--ok); }
+    .tag.manual { background: var(--warn-soft); color: var(--warn); }
+    .tag.terjadwal { background: var(--accent-soft); color: var(--accent-hover); }
+    .tag.proses { background: var(--warn-soft); color: var(--warn); }
+    .tag.selesai { background: var(--ok-soft); color: var(--ok); }
+    .empty {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--ink-muted);
+    }
+    .hidden { display: none !important; }
+    dialog {
+      margin: auto;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 22px;
+      width: min(480px, 92vw);
+    }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+    dialog h2 { font-size: 1.1rem; margin-bottom: 14px; }
+    .form-grid { display: grid; gap: 12px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar hidden" id="topbar">
+    <div class="topbar-inner">
+      <div class="brand">AirFlight Logbook</div>
+      <nav class="nav" aria-label="Menu utama">
+        <button data-tab="schedule" aria-current="page">Jadwal Penerbangan</button>
+        <button data-tab="hours">Log Jam Terbang</button>
+        <button data-tab="service">Log Service Pesawat</button>
+      </nav>
+      <div class="user-area">
+        <span id="userLabel"></span>
+        <button id="btnLogout">Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="authGate" class="auth-gate">
+      <h1>Masuk ke AirFlight Logbook</h1>
+      <p>Masuk dengan akun Google untuk melihat jadwal hari ini. Email admin (.env) dapat mengakses seluruh rekapan database.</p>
+      <div id="authAlert" class="alert"></div>
+      <div id="googleBtnWrap" style="margin-bottom: 12px;"></div>
+      <div id="googleHint" style="font-size:0.82rem;color:var(--ink-muted);margin-bottom:10px;" class="hidden">
+        Google Sign-In belum dikonfigurasi di server (.env GOOGLE_CLIENT_ID). Gunakan API Key di bawah untuk masuk.
+      </div>
+      <div class="divider">atau masuk dengan API Key</div>
+      <form id="apiKeyLoginForm" class="form-grid">
+        <div class="form-group">
+          <label for="loginApiKey">API Key Server</label>
+          <input type="password" id="loginApiKey" placeholder="Masukkan API_KEY" required />
+        </div>
+        <button type="submit" class="primary">Masuk</button>
+      </form>
+    </section>
+
+    <div id="appShell" class="hidden">
+      <div id="alertBox" class="alert"></div>
+
+      <!-- TAB 1: JADWAL PENERBANGAN -->
+      <section id="tab-schedule">
+        <div class="page-head">
+          <div>
+            <h1>Jadwal Penerbangan</h1>
+            <p id="scheduleMeta">Memuat data jadwal penerbangan...</p>
+          </div>
+          <div class="actions">
+            <button id="btnScrape">Scrape Sekarang</button>
+            <button class="primary" id="btnAddFlight">Tambah Jadwal</button>
+          </div>
+        </div>
+        <div class="summary-strip" id="scheduleSummary"></div>
+        <div class="toolbar">
+          <input type="search" id="flightSearch" placeholder="Cari registrasi, PIC, SIC/POB, rute, remark..." />
+          <select id="flightDateFilter"><option value="all">Semua Tanggal</option></select>
+          <select id="flightOriginFilter">
+            <option value="all">Semua Sumber</option>
+            <option value="scrape">Scrape</option>
+            <option value="manual">Manual</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Registrasi</th>
+                <th>PIC</th>
+                <th>SIC / POB</th>
+                <th>Rute</th>
+                <th>Remark</th>
+                <th>Sumber</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="flightsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: LOG JAM TERBANG -->
+      <section id="tab-hours" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>Log Book Jam Terbang</h1>
+            <p>Catatan durasi terbang per pesawat dan pilot</p>
+          </div>
+          <div class="actions">
+            <button class="primary" id="btnAddHour">Catat Jam Terbang</button>
+          </div>
+        </div>
+        <div class="summary-strip" id="hoursSummary"></div>
+        <div class="toolbar">
+          <input type="search" id="hourSearch" placeholder="Cari registrasi, PIC, SIC, rute..." />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Registrasi</th>
+                <th>PIC / SIC</th>
+                <th>Rute</th>
+                <th>Block Off - On</th>
+                <th>Durasi (Jam)</th>
+                <th>Catatan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="hoursBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: LOG SERVICE PESAWAT -->
+      <section id="tab-service" class="hidden">
+        <div class="page-head">
+          <div>
+            <h1>Log Book Service Pesawat</h1>
+            <p>Riwayat perawatan, inspeksi, dan jadwal service berikutnya</p>
+          </div>
+          <div class="actions">
+            <button class="primary" id="btnAddService">Catat Service</button>
+          </div>
+        </div>
+        <div class="summary-strip" id="serviceSummary"></div>
+        <div class="toolbar">
+          <input type="search" id="serviceSearch" placeholder="Cari registrasi, jenis service, teknisi..." />
+          <select id="serviceStatusFilter">
+            <option value="all">Semua Status</option>
+            <option value="terjadwal">Terjadwal</option>
+            <option value="proses">Proses</option>
+            <option value="selesai">Selesai</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Registrasi</th>
+                <th>Jenis Service</th>
+                <th>Jam Pesawat</th>
+                <th>Service Berikutnya</th>
+                <th>Teknisi</th>
+                <th>Status</th>
+                <th>Catatan</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="serviceBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- DIALOG JADWAL -->
+  <dialog id="flightDialog">
+    <h2 id="flightDialogTitle">Tambah Jadwal Penerbangan</h2>
+    <form id="flightForm" class="form-grid">
+      <input type="hidden" id="fId" />
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fDate">Tanggal</label>
+          <input type="date" id="fDate" required />
+        </div>
+        <div class="form-group">
+          <label for="fReg">Registrasi</label>
+          <input type="text" id="fReg" placeholder="Contoh: PK-124" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="fPic">PIC</label>
+          <input type="text" id="fPic" placeholder="Nama / kode PIC" />
+        </div>
+        <div class="form-group">
+          <label for="fSic">SIC / POB</label>
+          <input type="text" id="fSic" placeholder="Nama / POB" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="fRoute">Rute Penerbangan</label>
+        <input type="text" id="fRoute" placeholder="Contoh: ADI - 00 SOUTH - ADI" />
+      </div>
+      <div class="form-group">
+        <label for="fRemark">Remark</label>
+        <input type="text" id="fRemark" placeholder="Contoh: Normal Flight" />
+      </div>
+      <div class="dialog-actions">
+        <button type="button" onclick="document.getElementById('flightDialog').close()">Batal</button>
+        <button type="submit" class="primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DIALOG JAM TERBANG -->
+  <dialog id="hourDialog">
+    <h2 id="hourDialogTitle">Catat Jam Terbang</h2>
+    <form id="hourForm" class="form-grid">
+      <input type="hidden" id="hId" />
+      <div class="form-row">
+        <div class="form-group">
+          <label for="hDate">Tanggal</label>
+          <input type="date" id="hDate" required />
+        </div>
+        <div class="form-group">
+          <label for="hReg">Registrasi Pesawat</label>
+          <input type="text" id="hReg" required placeholder="Contoh: PK-124" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="hPic">PIC</label>
+          <input type="text" id="hPic" required placeholder="Nama PIC" />
+        </div>
+        <div class="form-group">
+          <label for="hSic">SIC</label>
+          <input type="text" id="hSic" placeholder="Opsional" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="hOff">Block Off</label>
+          <input type="time" id="hOff" />
+        </div>
+        <div class="form-group">
+          <label for="hOn">Block On</label>
+          <input type="time" id="hOn" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="hDur">Durasi (Jam)</label>
+          <input type="number" step="0.1" min="0.1" max="24" id="hDur" required placeholder="Contoh: 1.5" />
+        </div>
+        <div class="form-group">
+          <label for="hRoute">Rute</label>
+          <input type="text" id="hRoute" placeholder="Contoh: ADI - DEPOK - ADI" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="hRemarks">Catatan</label>
+        <input type="text" id="hRemarks" placeholder="Opsional" />
+      </div>
+      <div class="dialog-actions">
+        <button type="button" onclick="document.getElementById('hourDialog').close()">Batal</button>
+        <button type="submit" class="primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- DIALOG SERVICE PESAWAT -->
+  <dialog id="serviceDialog">
+    <h2 id="serviceDialogTitle">Catat Service Pesawat</h2>
+    <form id="serviceForm" class="form-grid">
+      <input type="hidden" id="sId" />
+      <div class="form-row">
+        <div class="form-group">
+          <label for="sDate">Tanggal</label>
+          <input type="date" id="sDate" required />
+        </div>
+        <div class="form-group">
+          <label for="sReg">Registrasi Pesawat</label>
+          <input type="text" id="sReg" required placeholder="Contoh: PK-124" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="sType">Jenis Service</label>
+          <input type="text" id="sType" required placeholder="50H Inspection / Oil Change" />
+        </div>
+        <div class="form-group">
+          <label for="sStatus">Status</label>
+          <select id="sStatus">
+            <option value="terjadwal">Terjadwal</option>
+            <option value="proses">Proses</option>
+            <option value="selesai" selected>Selesai</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="sHours">Jam Pesawat Saat Ini</label>
+          <input type="number" step="0.1" min="0" id="sHours" value="0" required />
+        </div>
+        <div class="form-group">
+          <label for="sNext">Service Berikutnya (Jam)</label>
+          <input type="number" step="0.1" min="0" id="sNext" placeholder="Opsional" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="sTech">Teknisi</label>
+        <input type="text" id="sTech" placeholder="Nama teknisi" />
+      </div>
+      <div class="form-group">
+        <label for="sNotes">Catatan Perawatan</label>
+        <textarea id="sNotes" rows="2" placeholder="Detail pekerjaan / penggantian komponen"></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" onclick="document.getElementById('serviceDialog').close()">Batal</button>
+        <button type="submit" class="primary">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const TOKEN_KEY = 'airflight_auth_token';
+    let currentTab = 'schedule';
+    let flights = [];
+    let flightHours = [];
+    let hoursByReg = {};
+    let serviceLogs = [];
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const todayIso = () => new Date().toISOString().slice(0, 10);
+
+    function showAlert(msg, type = 'info', target = 'alertBox') {
+      const el = $(target);
+      el.textContent = msg;
+      el.className = `alert show ${type}`;
+    }
+    function clearAlert(target = 'alertBox') { $(target).className = 'alert'; }
+
+    async function apiFetch(path, options = {}) {
+      const token = localStorage.getItem(TOKEN_KEY) || '';
+      const res = await fetch(path, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(options.headers || {}),
+        },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        showAuthGate(data.error || 'Sesi berakhir. Silakan masuk kembali.');
+        throw new Error(data.error || 'Unauthorized');
+      }
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      return data;
+    }
+
+    function showAuthGate(errorMsg = '') {
+      $('topbar').classList.add('hidden');
+      $('appShell').classList.add('hidden');
+      $('authGate').classList.remove('hidden');
+      if (errorMsg) showAlert(errorMsg, 'error', 'authAlert');
+      else clearAlert('authAlert');
+    }
+
+    async function enterApp() {
+      try {
+        const user = await apiFetch('/api/auth/me');
+        const roleLabel = user.isAdmin ? 'Admin · Semua Rekapan' : 'Hari Ini';
+        $('userLabel').textContent = `${user.name || user.email} (${roleLabel})`;
+        $('authGate').classList.add('hidden');
+        $('topbar').classList.remove('hidden');
+        $('appShell').classList.remove('hidden');
+        await Promise.all([loadFlights(), loadHours(), loadServices()]);
+      } catch {
+        // handled by apiFetch
+      }
+    }
+
+    async function initAuth() {
+      try {
+        const res = await fetch('/api/auth/config');
+        const cfg = await res.json();
+        if (cfg.googleClientId && window.google?.accounts?.id) {
+          window.google.accounts.id.initialize({
+            client_id: cfg.googleClientId,
+            callback: (response) => {
+              localStorage.setItem(TOKEN_KEY, response.credential);
+              enterApp();
+            },
+          });
+          window.google.accounts.id.renderButton($('googleBtnWrap'), {
+            theme: 'outline',
+            size: 'large',
+            width: 360,
+            text: 'signin_with',
+          });
+        } else {
+          $('googleHint').classList.remove('hidden');
+        }
+      } catch {
+        $('googleHint').classList.remove('hidden');
+      }
+
+      if (localStorage.getItem(TOKEN_KEY)) {
+        await enterApp();
+      } else {
+        showAuthGate();
+      }
+    }
+
+    $('apiKeyLoginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      localStorage.setItem(TOKEN_KEY, $('loginApiKey').value.trim());
+      await enterApp();
+    });
+
+    $('btnLogout').addEventListener('click', () => {
+      localStorage.removeItem(TOKEN_KEY);
+      showAuthGate();
+    });
+
+    document.querySelectorAll('.nav button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentTab = btn.dataset.tab;
+        document.querySelectorAll('.nav button').forEach((b) => b.removeAttribute('aria-current'));
+        btn.setAttribute('aria-current', 'page');
+        ['schedule', 'hours', 'service'].forEach((t) => {
+          $(`tab-${t}`).classList.toggle('hidden', t !== currentTab);
+        });
+        clearAlert();
+      });
+    });
+
+    // --- JADWAL PENERBANGAN ---
+    async function loadFlights() {
+      try {
+        const data = await apiFetch('/api/flights');
+        const list = [];
+        for (const group of Object.values(data.flightsByDate || {})) {
+          for (const item of group) list.push(item);
+        }
+        list.sort((a, b) => b.date.localeCompare(a.date) || (a.id || 0) - (b.id || 0));
+        flights = list;
+        const updatedText = data.updatedAt ? new Date(data.updatedAt).toLocaleString('id-ID') : '-';
+        if (data.isAdmin) {
+          $('scheduleMeta').textContent = `Akses Admin (Semua Rekapan Database — tersimpan permanen) — Terakhir diperbarui: ${updatedText}`;
+          $('flightDateFilter').classList.remove('hidden');
+          const dates = [...new Set(flights.map((f) => f.date))].sort((a, b) => b.localeCompare(a));
+          const cur = $('flightDateFilter').value;
+          $('flightDateFilter').innerHTML = '<option value="all">Semua Tanggal</option>' + dates.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+          if (dates.includes(cur)) $('flightDateFilter').value = cur;
+        } else {
+          $('scheduleMeta').textContent = `Menampilkan jadwal hari ini (${data.today || todayIso()}) — Terakhir diperbarui: ${updatedText}`;
+          $('flightDateFilter').value = 'all';
+          $('flightDateFilter').classList.add('hidden');
+        }
+        renderFlights();
+      } catch (err) {
+        flights = [];
+        $('flightsBody').innerHTML = `<tr><td colspan="8" class="empty">${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    function renderFlights() {
+      const q = $('flightSearch').value.trim().toLowerCase();
+      const d = $('flightDateFilter').value;
+      const o = $('flightOriginFilter').value;
+      const filtered = flights.filter((f) => {
+        if (d !== 'all' && f.date !== d) return false;
+        if (o !== 'all' && f.origin !== o) return false;
+        return !q || `${f.date} ${f.registration} ${f.pic} ${f.sicPob} ${f.route} ${f.remark}`.toLowerCase().includes(q);
+      });
+      $('scheduleSummary').innerHTML = `
+        <span>Total tersimpan: <strong>${flights.length}</strong></span>
+        <span>Hari tercatat: <strong>${new Set(flights.map((f) => f.date)).size}</strong></span>
+        <span>Ditampilkan: <strong>${filtered.length}</strong></span>
+      `;
+      if (!filtered.length) {
+        $('flightsBody').innerHTML = '<tr><td colspan="8" class="empty">Tidak ada jadwal penerbangan. Klik Scrape Sekarang atau Tambah Jadwal.</td></tr>';
+        return;
+      }
+      $('flightsBody').innerHTML = filtered.map((f) => `
+        <tr>
+          <td><strong>${esc(f.date)}</strong></td>
+          <td>${esc(f.registration || '-')}</td>
+          <td>${esc(f.pic || '-')}</td>
+          <td>${esc(f.sicPob || '-')}</td>
+          <td>${esc(f.route || '-')}</td>
+          <td>${esc(f.remark || '-')}</td>
+          <td><span class="tag ${f.origin === 'manual' ? 'manual' : 'scrape'}">${f.origin === 'manual' ? 'Manual' : 'Scrape'}</span></td>
+          <td><div class="row-actions"><button onclick="editFlight(${f.id})">Edit</button><button class="danger" onclick="delFlight(${f.id})">Hapus</button></div></td>
+        </tr>
+      `).join('');
+    }
+
+    window.editFlight = (id) => {
+      const f = flights.find((x) => x.id === id);
+      if (!f) return;
+      $('flightDialogTitle').textContent = 'Edit Jadwal Penerbangan';
+      $('fId').value = f.id; $('fDate').value = f.date; $('fReg').value = f.registration;
+      $('fPic').value = f.pic; $('fSic').value = f.sicPob; $('fRoute').value = f.route; $('fRemark').value = f.remark;
+      $('flightDialog').showModal();
+    };
+    window.delFlight = async (id) => {
+      if (!confirm('Hapus jadwal ini?')) return;
+      try { await apiFetch(`/api/flights/${id}`, { method: 'DELETE' }); await loadFlights(); showAlert('Jadwal dihapus.'); }
+      catch (e) { showAlert(e.message, 'error'); }
+    };
+    $('btnAddFlight').addEventListener('click', () => {
+      $('flightDialogTitle').textContent = 'Tambah Jadwal Penerbangan';
+      $('flightForm').reset(); $('fId').value = ''; $('fDate').value = todayIso();
+      $('flightDialog').showModal();
+    });
+    $('flightForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('fId').value;
+      const body = { date: $('fDate').value, registration: $('fReg').value, pic: $('fPic').value, sicPob: $('fSic').value, route: $('fRoute').value, remark: $('fRemark').value };
+      try {
+        await apiFetch(id ? `/api/flights/${id}` : '/api/flights', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+        $('flightDialog').close(); await loadFlights(); showAlert('Jadwal tersimpan.');
+      } catch (err) { showAlert(err.message, 'error'); }
+    });
+    $('btnScrape').addEventListener('click', async () => {
+      $('btnScrape').disabled = true; $('btnScrape').textContent = 'Scraping...';
+      try { await apiFetch('/api/scrape', { method: 'POST' }); await loadFlights(); showAlert('Scrape selesai.'); }
+      catch (err) { showAlert(err.message, 'error'); }
+      finally { $('btnScrape').disabled = false; $('btnScrape').textContent = 'Scrape Sekarang'; }
+    });
+    $('flightSearch').addEventListener('input', renderFlights);
+    $('flightDateFilter').addEventListener('change', renderFlights);
+    $('flightOriginFilter').addEventListener('change', renderFlights);
+
+    // --- LOG JAM TERBANG ---
+    async function loadHours() {
+      try {
+        const data = await apiFetch('/api/flight-hours');
+        flightHours = data.entries || [];
+        hoursByReg = data.totalHoursByRegistration || {};
+        renderHours();
+      } catch (err) {
+        $('hoursBody').innerHTML = `<tr><td colspan="8" class="empty">${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    function renderHours() {
+      const q = $('hourSearch').value.trim().toLowerCase();
+      const filtered = flightHours.filter((h) => !q || `${h.date} ${h.registration} ${h.pic} ${h.sic} ${h.route} ${h.remarks}`.toLowerCase().includes(q));
+      const total = filtered.reduce((sum, h) => sum + Number(h.durationHours || 0), 0);
+      const perReg = Object.entries(hoursByReg).slice(0, 5).map(([r, hrs]) => `${esc(r)}: <strong>${hrs}j</strong>`).join(' &middot; ');
+      $('hoursSummary').innerHTML = `
+        <span>Total entri: <strong>${filtered.length}</strong></span>
+        <span>Total jam: <strong>${total.toFixed(1)} jam</strong></span>
+        ${perReg ? `<span>Per pesawat: ${perReg}</span>` : ''}
+      `;
+      if (!filtered.length) {
+        $('hoursBody').innerHTML = '<tr><td colspan="8" class="empty">Belum ada catatan jam terbang. Klik Catat Jam Terbang untuk menambahkan.</td></tr>';
+        return;
+      }
+      $('hoursBody').innerHTML = filtered.map((h) => `
+        <tr>
+          <td><strong>${esc(h.date)}</strong></td>
+          <td>${esc(h.registration)}</td>
+          <td>${esc(h.pic)}${h.sic ? ` / ${esc(h.sic)}` : ''}</td>
+          <td>${esc(h.route || '-')}</td>
+          <td>${esc(h.blockOff || '-')} - ${esc(h.blockOn || '-')}</td>
+          <td><strong>${h.durationHours}</strong></td>
+          <td>${esc(h.remarks || '-')}</td>
+          <td><div class="row-actions"><button onclick="editHour(${h.id})">Edit</button><button class="danger" onclick="delHour(${h.id})">Hapus</button></div></td>
+        </tr>
+      `).join('');
+    }
+
+    window.editHour = (id) => {
+      const h = flightHours.find((x) => x.id === id);
+      if (!h) return;
+      $('hourDialogTitle').textContent = 'Edit Jam Terbang';
+      $('hId').value = h.id; $('hDate').value = h.date; $('hReg').value = h.registration;
+      $('hPic').value = h.pic; $('hSic').value = h.sic; $('hOff').value = h.blockOff;
+      $('hOn').value = h.blockOn; $('hDur').value = h.durationHours; $('hRoute').value = h.route; $('hRemarks').value = h.remarks;
+      $('hourDialog').showModal();
+    };
+    window.delHour = async (id) => {
+      if (!confirm('Hapus catatan jam terbang ini?')) return;
+      try { await apiFetch(`/api/flight-hours/${id}`, { method: 'DELETE' }); await loadHours(); showAlert('Catatan jam terbang dihapus.'); }
+      catch (e) { showAlert(e.message, 'error'); }
+    };
+    $('btnAddHour').addEventListener('click', () => {
+      $('hourDialogTitle').textContent = 'Catat Jam Terbang';
+      $('hourForm').reset(); $('hId').value = ''; $('hDate').value = todayIso();
+      $('hourDialog').showModal();
+    });
+    $('hourForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('hId').value;
+      const body = {
+        date: $('hDate').value, registration: $('hReg').value, pic: $('hPic').value, sic: $('hSic').value,
+        blockOff: $('hOff').value, blockOn: $('hOn').value, durationHours: Number($('hDur').value),
+        route: $('hRoute').value, remarks: $('hRemarks').value
+      };
+      try {
+        await apiFetch(id ? `/api/flight-hours/${id}` : '/api/flight-hours', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+        $('hourDialog').close(); await loadHours(); showAlert('Jam terbang tersimpan.');
+      } catch (err) { showAlert(err.message, 'error'); }
+    });
+    $('hourSearch').addEventListener('input', renderHours);
+
+    // --- LOG SERVICE PESAWAT ---
+    async function loadServices() {
+      try {
+        const data = await apiFetch('/api/service-logs');
+        serviceLogs = data.entries || [];
+        renderServices();
+      } catch (err) {
+        $('serviceBody').innerHTML = `<tr><td colspan="9" class="empty">${esc(err.message)}</td></tr>`;
+      }
+    }
+
+    function renderServices() {
+      const q = $('serviceSearch').value.trim().toLowerCase();
+      const st = $('serviceStatusFilter').value;
+      const filtered = serviceLogs.filter((s) => {
+        if (st !== 'all' && s.status !== st) return false;
+        return !q || `${s.date} ${s.registration} ${s.serviceType} ${s.technician} ${s.notes}`.toLowerCase().includes(q);
+      });
+      const pending = serviceLogs.filter((s) => s.status !== 'selesai').length;
+      $('serviceSummary').innerHTML = `
+        <span>Total riwayat: <strong>${serviceLogs.length}</strong></span>
+        <span>Belum selesai / terjadwal: <strong>${pending}</strong></span>
+      `;
+      if (!filtered.length) {
+        $('serviceBody').innerHTML = '<tr><td colspan="9" class="empty">Belum ada log service pesawat. Klik Catat Service untuk menambahkan.</td></tr>';
+        return;
+      }
+      $('serviceBody').innerHTML = filtered.map((s) => `
+        <tr>
+          <td><strong>${esc(s.date)}</strong></td>
+          <td>${esc(s.registration)}</td>
+          <td>${esc(s.serviceType)}</td>
+          <td>${s.aircraftHours} jam</td>
+          <td>${s.nextDueHours !== null && s.nextDueHours !== undefined ? `${s.nextDueHours} jam` : '-'}</td>
+          <td>${esc(s.technician || '-')}</td>
+          <td><span class="tag ${esc(s.status)}">${esc(s.status)}</span></td>
+          <td>${esc(s.notes || '-')}</td>
+          <td><div class="row-actions"><button onclick="editService(${s.id})">Edit</button><button class="danger" onclick="delService(${s.id})">Hapus</button></div></td>
+        </tr>
+      `).join('');
+    }
+
+    window.editService = (id) => {
+      const s = serviceLogs.find((x) => x.id === id);
+      if (!s) return;
+      $('serviceDialogTitle').textContent = 'Edit Service Pesawat';
+      $('sId').value = s.id; $('sDate').value = s.date; $('sReg').value = s.registration;
+      $('sType').value = s.serviceType; $('sStatus').value = s.status; $('sHours').value = s.aircraftHours;
+      $('sNext').value = s.nextDueHours ?? ''; $('sTech').value = s.technician; $('sNotes').value = s.notes;
+      $('serviceDialog').showModal();
+    };
+    window.delService = async (id) => {
+      if (!confirm('Hapus log service ini?')) return;
+      try { await apiFetch(`/api/service-logs/${id}`, { method: 'DELETE' }); await loadServices(); showAlert('Log service dihapus.'); }
+      catch (e) { showAlert(e.message, 'error'); }
+    };
+    $('btnAddService').addEventListener('click', () => {
+      $('serviceDialogTitle').textContent = 'Catat Service Pesawat';
+      $('serviceForm').reset(); $('sId').value = ''; $('sDate').value = todayIso(); $('sStatus').value = 'selesai';
+      $('serviceDialog').showModal();
+    });
+    $('serviceForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('sId').value;
+      const body = {
+        date: $('sDate').value, registration: $('sReg').value, serviceType: $('sType').value,
+        status: $('sStatus').value, aircraftHours: Number($('sHours').value),
+        nextDueHours: $('sNext').value === '' ? null : Number($('sNext').value),
+        technician: $('sTech').value, notes: $('sNotes').value
+      };
+      try {
+        await apiFetch(id ? `/api/service-logs/${id}` : '/api/service-logs', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+        $('serviceDialog').close(); await loadServices(); showAlert('Log service tersimpan.');
+      } catch (err) { showAlert(err.message, 'error'); }
+    });
+    $('serviceSearch').addEventListener('input', renderServices);
+    $('serviceStatusFilter').addEventListener('change', renderServices);
+
+    window.addEventListener('load', initAuth);
+  </script>
+</body>
+</html>

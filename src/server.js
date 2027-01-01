@@ -1,6 +1,27 @@
-import { timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
-import { closeDb, createFlight, deleteFlight, normalizeFlight, readFlights, updateFlight } from './db.js';
+import path from 'node:path';
+import { authenticateRequest, getGoogleClientId } from './auth.js';
+import {
+  closeDb,
+  createFlight,
+  createFlightHour,
+  createServiceLog,
+  deleteFlight,
+  deleteFlightHour,
+  deleteServiceLog,
+  getTodayDate,
+  listFlightHours,
+  listServiceLogs,
+  normalizeFlight,
+  normalizeFlightHour,
+  normalizeServiceLog,
+  readFlights,
+  updateFlight,
+  updateFlightHour,
+  updateServiceLog
+} from './db.js';
+import { root } from './env.js';
 import { groupByDate, scrape } from './scraper.js';
 
 const apiKey = process.env.API_KEY;
@@ -48,14 +69,6 @@ function parseId(value) {
   return /^\d+$/.test(value) ? Number(value) : null;
 }
 
-function isAuthorized(request) {
-  const provided = request.headers['x-api-key'] || (request.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (typeof provided !== 'string') return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(apiKey);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 let scraping = null;
 
 function runScrape() {
@@ -77,18 +90,48 @@ const server = http.createServer(async (request, response) => {
   }
 
   try {
+    if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+      const uiPath = path.join(root, 'public', 'index.html');
+      if (existsSync(uiPath)) {
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end(readFileSync(uiPath, 'utf8'));
+        return;
+      }
+    }
+
     if (request.method === 'GET' && url.pathname === '/health') {
       send(response, 200, { ok: true });
       return;
     }
 
-    if (url.pathname.startsWith('/api/') && !isAuthorized(request)) {
-      send(response, 401, { error: 'API key tidak valid. Kirim header Authorization: Bearer <API_KEY> atau X-API-Key.' });
+    if (request.method === 'GET' && url.pathname === '/api/auth/config') {
+      send(response, 200, {
+        googleClientId: getGoogleClientId(),
+        authRequired: true
+      });
+      return;
+    }
+
+    let currentUser = null;
+    if (url.pathname.startsWith('/api/')) {
+      currentUser = await authenticateRequest(request, apiKey);
+      if (!currentUser) {
+        send(response, 401, {
+          error: 'Autentikasi diperlukan. Login dengan Google atau kirim API key yang valid.'
+        });
+        return;
+      }
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/auth/me') {
+      send(response, 200, currentUser);
       return;
     }
 
     if (request.method === 'GET' && url.pathname === '/api/flights') {
-      const data = readFlights();
+      const today = getTodayDate();
+      const isAdmin = Boolean(currentUser?.isAdmin);
+      const data = readFlights({ onlyDate: isAdmin ? null : today });
       if (!data) {
         send(response, 404, { error: 'Belum ada data. Panggil POST /api/scrape terlebih dahulu.' });
         return;
@@ -96,6 +139,10 @@ const server = http.createServer(async (request, response) => {
       send(response, 200, {
         updatedAt: data.updatedAt,
         source: data.source,
+        retentionDays: null,
+        isAdmin,
+        today,
+        scope: isAdmin ? 'all' : 'today',
         total: data.flights.length,
         flightsByDate: groupByDate(data.flights)
       });
@@ -143,6 +190,96 @@ const server = http.createServer(async (request, response) => {
 
     if (request.method === 'POST' && url.pathname === '/api/scrape') {
       send(response, 200, await runScrape());
+      return;
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/flight-hours') {
+      const onlyDate = currentUser?.isAdmin ? null : getTodayDate();
+      send(response, 200, listFlightHours({ onlyDate }));
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/flight-hours') {
+      const { entry, error } = normalizeFlightHour(await readJson(request));
+      if (error) {
+        send(response, 400, { error });
+        return;
+      }
+      send(response, 201, createFlightHour(entry, currentUser?.email ?? null));
+      return;
+    }
+
+    const hourMatch = url.pathname.match(/^\/api\/flight-hours\/([^/]+)$/);
+    if (hourMatch && (request.method === 'PUT' || request.method === 'DELETE')) {
+      const id = parseId(hourMatch[1]);
+      if (id === null) {
+        send(response, 400, { error: 'ID harus berupa angka' });
+        return;
+      }
+      if (request.method === 'DELETE') {
+        if (!deleteFlightHour(id)) {
+          send(response, 404, { error: 'Log jam terbang tidak ditemukan' });
+          return;
+        }
+        send(response, 200, { ok: true });
+        return;
+      }
+      const { entry, error } = normalizeFlightHour(await readJson(request));
+      if (error) {
+        send(response, 400, { error });
+        return;
+      }
+      const updated = updateFlightHour(id, entry);
+      if (!updated) {
+        send(response, 404, { error: 'Log jam terbang tidak ditemukan' });
+        return;
+      }
+      send(response, 200, updated);
+      return;
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/service-logs') {
+      const onlyDate = currentUser?.isAdmin ? null : getTodayDate();
+      send(response, 200, listServiceLogs({ onlyDate }));
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/service-logs') {
+      const { entry, error } = normalizeServiceLog(await readJson(request));
+      if (error) {
+        send(response, 400, { error });
+        return;
+      }
+      send(response, 201, createServiceLog(entry, currentUser?.email ?? null));
+      return;
+    }
+
+    const serviceMatch = url.pathname.match(/^\/api\/service-logs\/([^/]+)$/);
+    if (serviceMatch && (request.method === 'PUT' || request.method === 'DELETE')) {
+      const id = parseId(serviceMatch[1]);
+      if (id === null) {
+        send(response, 400, { error: 'ID harus berupa angka' });
+        return;
+      }
+      if (request.method === 'DELETE') {
+        if (!deleteServiceLog(id)) {
+          send(response, 404, { error: 'Log service tidak ditemukan' });
+          return;
+        }
+        send(response, 200, { ok: true });
+        return;
+      }
+      const { entry, error } = normalizeServiceLog(await readJson(request));
+      if (error) {
+        send(response, 400, { error });
+        return;
+      }
+      const updated = updateServiceLog(id, entry);
+      if (!updated) {
+        send(response, 404, { error: 'Log service tidak ditemukan' });
+        return;
+      }
+      send(response, 200, updated);
       return;
     }
 

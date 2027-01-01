@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DB_PATH, saveFlights } from './db.js';
+import { DB_PATH, RETENTION_DAYS, readFlights, saveFlights } from './db.js';
 import './env.js';
 
 export const DEFAULT_SOURCE_URL =
@@ -151,11 +151,14 @@ export async function scrape(sourceUrl = process.env.GOOGLE_SHEETS_CSV_URL || DE
   const flights = parseFlights(await response.text());
   const updatedAt = new Date().toISOString();
   saveFlights({ updatedAt, source: csvUrl, flights });
+  const stored = readFlights();
+  const allFlights = stored?.flights ?? flights;
   return {
     updatedAt,
     source: csvUrl,
-    total: flights.length,
-    flightsByDate: groupByDate(flights)
+    retentionDays: RETENTION_DAYS,
+    total: allFlights.length,
+    flightsByDate: groupByDate(allFlights)
   };
 }
 
